@@ -3,7 +3,8 @@ name: Publish ZeroWorld
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -18,11 +19,12 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configure Pages
+      - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
       - name: Extract website
@@ -36,17 +38,25 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           import re
+
           root = Path("public")
-          pattern = r'(?&lt;![:\w])/(assets|legal|support|favicon\.ico|support\.css|support\.js)(?=/|["\'?#])'
-          for p in root.rglob("*"):
-              if p.is_file() and p.suffix.lower() in {".html", ".js", ".css", ".xml"}:
+
+          pattern = re.compile(
+              r"""(?&lt;![:\w])/(assets|legal|support|favicon\.ico|support\.css|support\.js)(?=/|["'?#])"""
+          )
+
+          for file in root.rglob("*"):
+              if file.is_file() and file.suffix.lower() in (
+                  ".html", ".js", ".css", ".xml"
+              ):
                   try:
-                      s = p.read_text(encoding="utf-8")
-                      s = re.sub(pattern, r'/zeroworld-test/\1', s)
-                      p.write_text(s, encoding="utf-8")
+                      content = file.read_text(encoding="utf-8")
+                      content = pattern.sub(
+                          r"/zeroworld-test/\1", content
+                      )
+                      file.write_text(content, encoding="utf-8")
                   except UnicodeDecodeError:
-                      pass
-          PY
+                      continue
 
       - name: Upload website
         uses: actions/upload-pages-artifact@v3
