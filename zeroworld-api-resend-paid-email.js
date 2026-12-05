@@ -309,11 +309,34 @@ async function sendPaidOrderEmails(env, order, items) {
     return { customer_sent: false, admin_sent: false, configured: false };
   }
 
-  const orderNumber = String(order.order_number || "");
+  const orderNumber = String(order.order_number || "").trim();
+  if (!orderNumber) {
+    console.warn("Paid-order email skipped: order number is missing.");
+    return { customer_sent: false, admin_sent: false, configured: true, reason: "missing_order_number" };
+  }
+
+  // HARD PAYMENT GATE: never send an order email based only on a browser
+  // redirect, checkout creation, or an unverified/pending order object.
+  // The order must already exist in D1 with payment_status='paid'.
+  const confirmedPaidOrder = await env.DB.prepare(`
+    SELECT order_number, minecraft_username, email, total_amount,
+           currency, recipient_username, created_at
+    FROM orders
+    WHERE order_number = ? AND payment_status = 'paid'
+    LIMIT 1
+  `).bind(orderNumber).first();
+
+  if (!confirmedPaidOrder) {
+    console.warn("Paid-order email blocked: order is not confirmed as paid in D1:", orderNumber);
+    return { customer_sent: false, admin_sent: false, configured: true, reason: "order_not_paid" };
+  }
+
+  // Use only the persisted paid-order data for the email contents.
+  order = confirmedPaidOrder;
   const customerEmail = String(order.email || "").trim();
-  if (!orderNumber || !customerEmail) {
-    console.warn("Paid-order email skipped: order number or customer email is missing.");
-    return { customer_sent: false, admin_sent: false, configured: true };
+  if (!customerEmail) {
+    console.warn("Paid-order email skipped: customer email is missing:", orderNumber);
+    return { customer_sent: false, admin_sent: false, configured: true, reason: "missing_customer_email" };
   }
 
   await ensurePaymentEmailNotificationsTable(env.DB);
@@ -4748,9 +4771,6 @@ export default {
               externalId: orderNumber,
               playerNickname: recipient || nick,
               customerEmail: email,
-              // Return buyers to the ZeroWorld GitHub Pages storefront after checkout.
-              successUrl: "https://amirhanww.github.io/zeroworld-test/?payment=success",
-              failureUrl: "https://amirhanww.github.io/zeroworld-test/?payment=failed",
               ...(millidaDelivery
                 ? {
                     amountKopecks: total * 100,
