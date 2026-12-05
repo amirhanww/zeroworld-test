@@ -1,0 +1,57 @@
+
+name: Publish ZeroWorld
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Extract website
+        run: |
+          mkdir -p public
+          unzip -q ZeroWorld-site.zip -d public
+          test -f public/index.html
+
+      - name: Fix project paths
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path("public")
+          pattern = r'(?&lt;![:\w])/(assets|legal|support|favicon\.ico|support\.css|support\.js)(?=/|["\'?#])'
+          for p in root.rglob("*"):
+              if p.is_file() and p.suffix.lower() in {".html", ".js", ".css", ".xml"}:
+                  try:
+                      s = p.read_text(encoding="utf-8")
+                      s = re.sub(pattern, r'/zeroworld-test/\1', s)
+                      p.write_text(s, encoding="utf-8")
+                  except UnicodeDecodeError:
+                      pass
+          PY
+
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+      - name: Deploy website
+        uses: actions/deploy-pages@v4
