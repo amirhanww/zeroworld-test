@@ -27,36 +27,11 @@ jobs:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
-      - name: Extract website
+      - name: Extract ZeroWorld website
         run: |
           mkdir -p public
           unzip -q ZeroWorld-site.zip -d public
           test -f public/index.html
-
-      - name: Fix project paths
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          import re
-
-          root = Path("public")
-
-          pattern = re.compile(
-              r"""(?&lt;![:\w])/(assets|legal|support|favicon\.ico|support\.css|support\.js)(?=/|["'?#])"""
-          )
-
-          for file in root.rglob("*"):
-              if file.is_file() and file.suffix.lower() in (
-                  ".html", ".js", ".css", ".xml"
-              ):
-                  try:
-                      content = file.read_text(encoding="utf-8")
-                      content = pattern.sub(
-                          r"/zeroworld-test/\1", content
-                      )
-                      file.write_text(content, encoding="utf-8")
-                  except UnicodeDecodeError:
-                      continue
 
       - name: Upload website
         uses: actions/upload-pages-artifact@v3
